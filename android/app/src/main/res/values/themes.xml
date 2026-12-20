@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.GamepadLink" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1217</item>
+        <item name="android:statusBarColor">#0F1217</item>
+        <item name="android:navigationBarColor">#0F1217</item>
+    </style>
+</resources>

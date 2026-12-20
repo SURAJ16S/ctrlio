@@ -1,0 +1,17 @@
+# build output
+server/target*/
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/local.properties
+*.pdb
+# ready-made binaries go in GitHub Releases, not in git
+Ctrlio-Release/*.exe
+Ctrlio-Release/*.apk
+# editor / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
