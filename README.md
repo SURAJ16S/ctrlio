@@ -301,8 +301,6 @@ Gamepad/
 ├─ README.md            this file
 ├─ PROTOCOL.md          the GLP v1 wire protocol (packets, crypto, safety rules)
 ├─ LAYOUT_SCHEMA.md     the layout JSON format, including wheel, pedals, outline buttons
-├─ IMPROVEMENTS.md      the latest audit: what was checked, fixed and is still open
-├─ ROADMAP.md           what to build next
 ├─ branding/            icon artwork
 ├─ Ctrlio-Release/      (local) built exe and apk, uploaded as Release files
 ├─ server/              Rust: protocol, crypto, input output, egui app, tests
@@ -331,7 +329,7 @@ Gamepad/
 
 **Verified** by automated tests: the protocol and encryption, pairing, replay and loss handling (including 30 % packet loss), the stuck-key protection, the touch engine, layout parsing and sharing (including hostile links), macros, gyro and tilt maths, the racing and slides layouts, and the highlight toggle. The PC screens were checked on screenshots and the phone screens on a real phone.
 
-**Not yet verified on real hardware or in real games:** steering direction in an actual racing game, gyro aiming feel, scanning the QR with the camera, tapping a `ctrlio://` link, and running real games through the ViGEm driver. See [IMPROVEMENTS.md](IMPROVEMENTS.md) for the full list.
+**Not yet verified on real hardware or in real games:** steering direction in an actual racing game, gyro aiming feel, scanning the QR with the camera, tapping a `ctrlio://` link, and running real games through the ViGEm driver.
 
 ---
 
