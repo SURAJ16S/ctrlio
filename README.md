@@ -3,12 +3,22 @@
 <h1 align="center">Ctrlio</h1>
 <p align="center"><b>Turn your Android phone into a wireless gamepad, steering wheel, keyboard, mouse and slide remote for your Windows PC.</b></p>
 
+## Download
+
+| | File | Size | |
+|---|---|---|---|
+| **Phone (Android 7+)** | `ctrlio.apk` | 13 MB | [**Download**](https://github.com/SURAJ16S/ctrlio/raw/main/Ctrlio-Release/ctrlio.apk) |
+| **PC app (Windows 10/11)** | `ctrlio-gui.exe` | 6 MB | [**Download**](https://github.com/SURAJ16S/ctrlio/raw/main/Ctrlio-Release/ctrlio-gui.exe) |
+| PC, no window (optional) | `ctrlio-server.exe` | 0.7 MB | [Download](https://github.com/SURAJ16S/ctrlio/raw/main/Ctrlio-Release/ctrlio-server.exe) |
+
+That is all you need: install the APK on the phone, run the PC app, then follow the [quick start](#1-quick-start). Gamepad modes also need the free ViGEmBus driver on the PC. The files are not code-signed, so Windows and Android will show a warning the first time.
+
 Ctrlio has two parts:
 
 | Part | What it is | Where |
 |---|---|---|
 | **Ctrlio for Android** | The controller you hold. Touch layouts, tilt steering, gyro aiming, typing. | `android/` |
-| **Ctrlio for Windows** | A small app on your PC that receives the inputs and turns them into a virtual Xbox 360 controller, keyboard and mouse. | `server/` (ready-made downloads are in the GitHub Releases) |
+| **Ctrlio for Windows** | A small app on your PC that receives the inputs and turns them into a virtual Xbox 360 controller, keyboard and mouse. | `server/` (ready-made files are in `Ctrlio-Release/`) |
 
 They talk over your own Wi-Fi with an encrypted UDP protocol (GLP v1, see [PROTOCOL.md](PROTOCOL.md)). There are **no accounts, no ads, no analytics and nothing goes to the internet.**
 
@@ -302,7 +312,7 @@ Gamepad/
 ├─ PROTOCOL.md          the GLP v1 wire protocol (packets, crypto, safety rules)
 ├─ LAYOUT_SCHEMA.md     the layout JSON format, including wheel, pedals, outline buttons
 ├─ branding/            icon artwork
-├─ Ctrlio-Release/      (local) built exe and apk, uploaded as Release files
+├─ Ctrlio-Release/      ready-to-use ctrlio.apk, ctrlio-gui.exe, ctrlio-server.exe
 ├─ server/              Rust: protocol, crypto, input output, egui app, tests
 │   ├─ src/             server.rs (core), win.rs (SendInput, ViGEm, highlight), gui/ (app + tester)
 │   └─ tests/           simulation tests (packet loss, replay, panic, 4 players, highlight) and a UDP end-to-end test
