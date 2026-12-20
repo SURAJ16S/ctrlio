@@ -114,7 +114,9 @@ data class GState(
             lx == 0 && ly == 0 && rx == 0 && ry == 0 && mouseDx == 0 && mouseDy == 0 && wheelV == 0 && wheelH == 0
 
     /** What counts as an "edge": a press or release, as opposed to analogue motion. */
-    fun edgeSignature(): List<Int> = listOf(mode, padButtons, if (lt > 0) 1 else 0, if (rt > 0) 1 else 0, mouseButtons) + keys
+    fun edgeSignature(): List<Int> = listOf(mode, padButtons, if (lt > 0) 1 else 0, if (rt > 0) 1 else 0, mouseButtons,
+        // A stick leaving or returning to centre is an edge too: letting go must reach the PC at once, in triplicate.
+        (if (lx != 0) 1 else 0) or (if (ly != 0) 2 else 0) or (if (rx != 0) 4 else 0) or (if (ry != 0) 8 else 0)) + keys
 
     companion object {
         fun decode(d: ByteArray): GState? = try {

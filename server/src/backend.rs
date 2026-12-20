@@ -58,7 +58,10 @@ impl Recorder {
     }
     fn log(&mut self, e: Ev) {
         if self.print {
-            println!("  input: {e:?}");
+            use std::sync::OnceLock;
+            static T0: OnceLock<std::time::Instant> = OnceLock::new();
+            let ms = T0.get_or_init(std::time::Instant::now).elapsed().as_millis();
+            println!("  {ms:>8} ms  input: {e:?}");
         }
         self.events.push(e);
     }

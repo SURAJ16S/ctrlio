@@ -49,4 +49,12 @@ class WireTest {
     @Test fun discoverIsLargeEnough() {
         assertTrue(GlpSession.discoverPacket().size >= 16 + W.DISCOVER_MIN_PAYLOAD)
     }
+
+    @Test fun stickReleaseIsAnEdge() {
+        val held = GState(lx = 20000)
+        val released = GState(lx = 0)
+        assertNotEquals(held.edgeSignature(), released.edgeSignature())
+        // ordinary motion while held is not an edge
+        assertEquals(GState(lx = 20000).edgeSignature(), GState(lx = 12000).edgeSignature())
+    }
 }
