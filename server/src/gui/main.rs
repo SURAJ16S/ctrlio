@@ -133,16 +133,16 @@ fn list_ips() -> Vec<(String, String)> {
 }
 
 fn autostart_enabled() -> bool {
-    std::process::Command::new("reg").args(["query", RUN_KEY, "/v", "GamepadLink"]).output().map_or(false, |o| o.status.success())
+    std::process::Command::new("reg").args(["query", RUN_KEY, "/v", "Ctrlio"]).output().map_or(false, |o| o.status.success())
 }
 
 fn set_autostart(on: bool) -> bool {
     let mut c = std::process::Command::new("reg");
     if on {
         let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
-        c.args(["add", RUN_KEY, "/v", "GamepadLink", "/t", "REG_SZ", "/d", &format!("\"{exe}\" --minimized"), "/f"]);
+        c.args(["add", RUN_KEY, "/v", "Ctrlio", "/t", "REG_SZ", "/d", &format!("\"{exe}\" --minimized"), "/f"]);
     } else {
-        c.args(["delete", RUN_KEY, "/v", "GamepadLink", "/f"]);
+        c.args(["delete", RUN_KEY, "/v", "Ctrlio", "/f"]); let _ = std::process::Command::new("reg").args(["delete", RUN_KEY, "/v", "GamepadLink", "/f"]).output();
     }
     c.output().map_or(false, |o| o.status.success())
 }
@@ -157,7 +157,7 @@ impl App {
     }
 
     fn new(initial_tab: Option<Tab>, pair_now: bool) -> App {
-        let data_dir = std::env::var("GLP_DATA_DIR").map(PathBuf::from).or_else(|_| std::env::var("APPDATA").map(|a| PathBuf::from(a).join("GamepadLink"))).unwrap_or_else(|_| "data".into());
+        let data_dir = std::env::var("GLP_DATA_DIR").map(PathBuf::from).unwrap_or_else(|_| glp::default_data_dir());
         let settings: Settings = std::fs::read_to_string(data_dir.join("settings.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let store = Store::open(data_dir.clone()).expect("cannot open data directory");
         let (backend, backend_warning) = make_backend();

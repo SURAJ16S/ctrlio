@@ -13,7 +13,7 @@ fn main() {
     }
     let mut pair = false;
     let mut dry = false;
-    let mut data = std::env::var("APPDATA").map(|a| std::path::PathBuf::from(a).join("GamepadLink")).unwrap_or_else(|_| "data".into());
+    let mut data = glp::default_data_dir();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -122,11 +122,11 @@ fn banner(name: &str, port: u16, data: &std::path::Path, dry: bool) {
     enable_ansi();
     println!();
     for l in [
-        r" ____           _                              ",
-        r"|  _ \ __ _  __| |_      ____ ___   _____      ",
-        r"| |_) / _` |/ _` \ \ /\ / / _` \ \ / / _ \     ",
-        r"|  __/ (_| | (_| |\ V  V / (_| |\ V /  __/     ",
-        r"|_|   \__,_|\__,_| \_/\_/ \__,_| \_/ \___|     ",
+        r"  ____ _        _ _       ",
+        r" / ___| |_ _ __| (_) ___  ",
+        r"| |   | __| '__| | |/ _ \ ",
+        r"| |___| |_| |  | | | (_) |",
+        r" \____|\__|_|  |_|_|\___/ ",
     ] {
         println!("  {C}{l}{R}");
     }
