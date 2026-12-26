@@ -116,7 +116,7 @@ fun HomeScreen(storage: Storage, onPlay: (ServerRef, String?, String) -> Unit, o
             val found = withContext(Dispatchers.IO) { Discovery.scan(1800) }
             busy = false
             if (found.isEmpty()) { link = Link.Idle; toast = "No PC found. Open Ctrlio on your PC and make sure it is on the same Wi-Fi."; return@launch }
-            val known = found.firstOrNull { f -> saved.any { it.pubkey == bytesToHex(f.info.pubkey) } }
+            val known = found.sortedByDescending { Discovery.onUsb(it.host) }.firstOrNull { f -> saved.any { it.pubkey == bytesToHex(f.info.pubkey) } }
             if (known != null) connectTo(known.host, known.info.port, known.info.pubkey, known.info.name, null)
             else { link = Link.Idle; pairing = found.first(); code = "" }
         }
@@ -338,9 +338,35 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null) {
     }
 }
 
+/** USB tethering helper: shows whether the cable link is up, and opens the phone's tethering switch when it is not. */
+@Composable
+private fun UsbCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var usb by remember { mutableStateOf<Pair<String, String>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { usb = Discovery.usbLink(); kotlinx.coroutines.delay(1500) } }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("WIRED", color = Muted, fontSize = 12.sp, letterSpacing = 1.2.sp)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (usb != null) "USB cable connected" else "USB tethering is off", color = if (usb != null) Good else Ink, fontSize = 17.sp)
+                Text(
+                    if (usb != null) "Tap the round button: Ctrlio will use the cable." else "Plug your phone into the PC, then turn on USB tethering for a wired connection.",
+                    color = Muted, fontSize = 13.sp,
+                )
+            }
+            if (usb == null) Text("Open", color = Ink, fontSize = 15.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Palette.hair).clickable {
+                val tether = android.content.Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")
+                try { ctx.startActivity(tether) } catch (e: Exception) {
+                    try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) } catch (_: Exception) {}
+                }
+            }.padding(horizontal = 16.dp, vertical = 9.dp))
+        }
+    }
+}
+
 private fun statusText(link: Link, pc: SavedServer?) = when {
     link == Link.Searching -> "Looking for your PC…"
-    link == Link.Linked && pc != null -> "Connected to ${pc.name}  (${pc.host})"
+    link == Link.Linked && pc != null -> "Connected to ${pc.name}  (${pc.host})" + if (Discovery.onUsb(pc.host)) "  ·  USB" else ""
     pc != null -> "${pc.name} is paired. Tap the round button to connect."
     else -> "Welcome! Open Ctrlio on your PC, then tap the round button."
 }

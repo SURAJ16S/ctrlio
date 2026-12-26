@@ -14,6 +14,23 @@ data class FoundServer(val host: String, val info: Announce)
 object Discovery {
     const val DEFAULT_PORT = 47615
 
+    /** The phone's end of a USB tethering cable: interface name and its IPv4 address, or null when no cable link is up. */
+    fun usbLink(): Pair<String, String>? = try {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && USB_NAMES.any { n -> it.name.startsWith(n) } }
+            .firstNotNullOfOrNull { ni -> ni.interfaceAddresses.firstOrNull { it.address is java.net.Inet4Address }?.let { ni.name to it.address.hostAddress!! } }
+    } catch (e: Exception) {
+        null
+    }
+
+    private val USB_NAMES = listOf("rndis", "usb", "ncm", "eth")
+
+    /** True when [host] is on the same /24 as the USB link, so a scan result can be tagged "USB" and tried first. */
+    fun onUsb(host: String): Boolean {
+        val u = usbLink()?.second ?: return false
+        return u.substringBeforeLast('.') == host.substringBeforeLast('.')
+    }
+
     /** Broadcast addresses of every active IPv4 interface (no permission needed). */
     fun broadcastTargets(): List<InetAddress> = try {
         NetworkInterface.getNetworkInterfaces().toList()
