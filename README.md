@@ -72,7 +72,7 @@ Phone and PC must be on the **same Wi-Fi** (5 GHz gives the lowest delay), or co
 Open `ctrlio-gui.exe`. The top bar shows the server state (**Running • UDP 47615**), **Start / Stop server**, the red **Release all inputs** panic button and its shortcut. The left menu has five pages; on a narrow window it shrinks to icons.
 
 ### Devices
-Every connected phone gets a card: name, status (**Active**, **Weak connection**, **Inputs released**, **Panic: ignoring input**), pad slot, IP address, time since the last packet and packet loss. Each card shows a **live drawing of the gamepad** that lights up with what that phone is pressing, plus stick/trigger numbers and any keys or mouse buttons held. **Disconnect** removes a phone. Each card also has a **Sound** checkbox (may this phone play the PC's audio) and shows **🔊 playing PC sound** while it does. The checkbox **Send PC sound to phones** at the top is a master switch for all phones.
+Every connected phone gets a card: name, status (**Active**, **Weak connection**, **Inputs released**, **Panic: ignoring input**), pad slot, IP address, time since the last packet and packet loss. Each card shows a **live drawing of the gamepad** that lights up with what that phone is pressing, plus stick/trigger numbers and any keys or mouse buttons held. **Disconnect** removes a phone. Each card also has a **Sound** checkbox (may this phone play the PC's audio) and shows **🔊 playing PC sound** while it does. At the top, **Sound** has three choices, applied at once and remembered: **PC only** (no phone gets sound), **PC + phones** (the PC keeps playing and phones that ask also play it) and **Phones only** (while a phone is playing the PC's sound, the PC itself is silenced).
 
 ### Tester
 A full **gamepad tester**, like the online ones but built in:
@@ -252,7 +252,7 @@ The link contains the whole layout, compressed, so nothing is uploaded anywhere.
 - **Reconnect by itself**: paired phones reconnect with no code, and the phone remembers the last controller.
 - **Auto-discovery**: **Find my PC** broadcasts on your network and also tries addresses directly.
 - **Wired connection (USB tethering)**: plug the phone into the PC with a data cable and turn on **USB tethering** on the phone (the **Wired** card has a shortcut). Windows adds the network adapter by itself and nothing needs installing. The round connect button tries the cable first, and the status line says "· USB". The same pairing works over Wi-Fi and the cable. Round-trip time is about 1 ms. Note that with tethering on, Windows may also send its internet traffic through the phone's mobile data.
-- **PC sound on the phone**: in the in-game menu switch on **PC sound on this phone** to hear what the PC is playing through the phone's speaker or headphones. The PC keeps playing as usual. The PC captures its output with Windows' own loopback (no driver), sends it **uncompressed** (48 kHz stereo, 16-bit, so no quality loss, about 1.5 Mbit/s per phone, in 5 ms pieces, encrypted like everything else), and the phone plays it with a small buffer of about 10 ms that never grows: if the Wi-Fi stalls, old audio is dropped instead of piling up. The PC owner controls it: the master switch and each phone's **Sound** checkbox in the PC app. Bluetooth headphones add 100-200 ms that Ctrlio cannot remove; wired or USB-C headphones or the phone speaker are the fast way.
+- **PC sound on the phone**: in the in-game menu switch on **PC sound on this phone** to hear what the PC is playing through the phone's speaker or headphones. The PC keeps playing as usual. The PC captures its output with Windows' own loopback (no driver), sends it **uncompressed** (48 kHz stereo, 16-bit, so no quality loss, about 1.5 Mbit/s per phone, in 5 ms pieces, encrypted like everything else), and the phone plays it with a small buffer of about 10 ms that never grows: if the Wi-Fi stalls, old audio is dropped instead of piling up. The PC owner controls it in the PC app: the **Sound** choice (PC only, PC + phones, Phones only) and each phone's **Sound** checkbox. **Phones only** mutes the PC's output while a phone listens and puts it back exactly as it was when none does or Ctrlio closes; if Ctrlio is ever killed while muting, the next start restores it. Bluetooth headphones add 100-200 ms that Ctrlio cannot remove; wired or USB-C headphones or the phone speaker are the fast way.
 
 ---
 
@@ -275,7 +275,8 @@ The link contains the whole layout, compressed, so nothing is uploaded anywhere.
 | Phone cannot find the PC | Same Wi-Fi? Some routers isolate "guest" devices or block broadcasts: use **By address** or **Pair by QR**. Allow Ctrlio through the Windows Firewall (the Pair page has a one-line command). |
 | Wrong address in the QR | On **Pair a phone** choose the right adapter in *Server address* (VPN and virtual adapters can be picked by mistake). |
 | "Could not listen on UDP port" | Another program uses the port. Ctrlio now names it. If it is another Ctrlio, the app offers **Close it and start here** (or use `--replace` on the console server). Otherwise close that program or change the port in Settings. |
-| No sound on the phone | Switch on **PC sound on this phone** in the in-game menu, and check on the PC that **Send PC sound to phones** and that phone's **Sound** box are ticked. Something must be playing on the PC's default output. |
+| No sound on the phone | Switch on **PC sound on this phone** in the in-game menu, and check on the PC that **Sound** is not set to **PC only** and that phone's **Sound** box is ticked. Something must be playing on the PC's default output. |
+| PC went silent | You chose **Phones only** and a phone is playing the sound. Choose **PC + phones** in the PC app. If Ctrlio was force-closed, starting it again restores the PC's sound. |
 | Sound is delayed or crackles | Use 5 GHz Wi-Fi or USB tethering. Bluetooth headphones add 100-200 ms; use wired headphones or the phone speaker. |
 | No USB link | Use a data cable (not charge-only), turn on **USB tethering** on the phone, and wait a few seconds for Windows to add the adapter. |
 | Yellow "ViGEmBus not available" | Install the ViGEmBus driver and restart Ctrlio; keyboard and mouse work meanwhile. |
@@ -321,7 +322,7 @@ Gamepad/
 ├─ branding/            icon artwork
 ├─ Ctrlio-Release/      ready-to-use ctrlio.apk, ctrlio-gui.exe, ctrlio-server.exe
 ├─ server/              Rust: protocol, crypto, input output, egui app, tests
-│   ├─ src/             server.rs (core), win.rs (SendInput, ViGEm, highlight), audio.rs (PC audio capture), procs.rs (who holds the port), gui/ (app + tester)
+│   ├─ src/             server.rs (core), win.rs (SendInput, ViGEm, highlight), audio.rs (PC audio capture and the PC mute for "Phones only"), procs.rs (who holds the port), gui/ (app + tester)
 │   └─ tests/           simulation tests (packet loss, replay, panic, 4 players, highlight) and a UDP end-to-end test
 └─ android/             Kotlin app
     └─ app/src/main/java/com/gamepadlink/
@@ -343,7 +344,7 @@ Gamepad/
 - Windows only for the PC app. Android only for the phone app.
 - Game **vibration is not sent to the phone** (the server can, but it is not wired up; the phone's own tap feedback works).
 - The app is not code-signed, so Windows SmartScreen warns on first run.
-- **PC sound** is uncompressed only (no Opus fallback yet), and the PC cannot be muted while the phone plays ("controllers only" is not built). The delay is shown in the app but has not been measured against real games.
+- **PC sound** is uncompressed only (no Opus fallback yet). The delay is shown in the app but has not been measured against real games.
 
 **Verified** by automated tests: the protocol and encryption, pairing, replay and loss handling (including 30 % packet loss), the stuck-key protection, the touch engine, layout parsing and sharing (including hostile links), macros, gyro and tilt maths, the racing and slides layouts, and the highlight toggle. The PC screens were checked on screenshots and the phone screens on a real phone.
 

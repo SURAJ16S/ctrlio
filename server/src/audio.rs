@@ -11,12 +11,73 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::Result;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 
 const FRAME_BYTES: usize = AUDIO_FRAMES_PER_PACKET * 4;
 
+/// Remembers that Ctrlio muted the PC, so a crash or a forced close can never leave the PC silent:
+/// the next start of any Ctrlio program puts the mute back the way it was.
+fn marker() -> std::path::PathBuf {
+    let dir = std::env::var("GLP_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|_| crate::default_data_dir());
+    dir.join("pc_muted_by_ctrlio")
+}
+
+/// Undo a mute left behind by a Ctrlio that did not exit cleanly. Call once at start-up.
+pub fn restore_pc_mute_if_left_behind() {
+    let m = marker();
+    let Ok(t) = std::fs::read_to_string(&m) else { return };
+    let was_muted = t.trim() == "was_muted";
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        if let Some(v) = default_volume() {
+            let _ = v.SetMute(was_muted, std::ptr::null());
+        }
+    }
+    let _ = std::fs::remove_file(m);
+}
+
+unsafe fn default_volume() -> Option<IAudioEndpointVolume> {
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+    let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+    dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
+}
+
+/// While alive (and asked to), the PC output is muted; dropping it restores the previous state exactly.
+struct PcMute {
+    vol: IAudioEndpointVolume,
+    was_muted: bool,
+    active: bool,
+}
+impl PcMute {
+    unsafe fn new() -> Option<PcMute> {
+        let vol = default_volume()?;
+        let was_muted = vol.GetMute().ok()?.as_bool();
+        Some(PcMute { vol, was_muted, active: false })
+    }
+    unsafe fn set(&mut self, on: bool) {
+        if on == self.active {
+            return;
+        }
+        if on {
+            let _ = std::fs::write(marker(), if self.was_muted { "was_muted" } else { "was_unmuted" });
+            let _ = self.vol.SetMute(true, std::ptr::null());
+        } else {
+            let _ = self.vol.SetMute(self.was_muted, std::ptr::null());
+            let _ = std::fs::remove_file(marker());
+        }
+        self.active = on;
+    }
+}
+impl Drop for PcMute {
+    fn drop(&mut self) {
+        unsafe { self.set(false) }
+    }
+}
+
 pub fn spawn(server: Arc<Mutex<Server>>, sock: UdpSocket, stop: Arc<AtomicBool>) {
+    restore_pc_mute_if_left_behind();
     let _ = std::thread::Builder::new().name("audio-capture".into()).spawn(move || {
         let mut aseq: u32 = 0;
         while !stop.load(Ordering::Relaxed) {
@@ -75,8 +136,12 @@ unsafe fn run(server: &Arc<Mutex<Server>>, sock: &UdpSocket, stop: &AtomicBool, 
     let cap: IAudioCaptureClient = client.GetService()?;
     client.Start()?;
 
+    let mut pc_mute = PcMute::new();
     let mut acc: Vec<u8> = Vec::with_capacity(FRAME_BYTES * 4);
     let mut last_check = Instant::now();
+    if let (Some(m), Ok(s)) = (pc_mute.as_mut(), server.lock()) {
+        m.set(s.audio_mute_pc_now());
+    }
     let result = (|| -> Result<()> {
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(1));
@@ -114,8 +179,12 @@ unsafe fn run(server: &Arc<Mutex<Server>>, sock: &UdpSocket, stop: &AtomicBool, 
             }
             if last_check.elapsed() > Duration::from_millis(500) {
                 last_check = Instant::now();
-                if !server.lock().map(|s| s.audio_wanted()).unwrap_or(false) {
-                    return Ok(()); // nobody listening any more: release the device
+                let (wanted, mute) = server.lock().map(|s| (s.audio_wanted(), s.audio_mute_pc_now())).unwrap_or((false, false));
+                if let Some(m) = pc_mute.as_mut() {
+                    m.set(mute);
+                }
+                if !wanted {
+                    return Ok(()); // nobody listening any more: release the device (PcMute restores the PC output)
                 }
             }
         }

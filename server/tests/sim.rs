@@ -616,3 +616,21 @@ fn owner_can_block_sound_per_phone_and_with_a_master_switch() {
     sim.server.set_device_audio(&pk_a, true);
     assert_eq!(sim.server.audio_packets(4, &pcm).len(), 2);
 }
+
+#[test]
+fn phones_only_mutes_the_pc_only_while_a_phone_listens() {
+    let mut sim = Sim::new(12, 0.0);
+    let mut a = sim.new_client("A");
+    sim.pair(&mut a, addr(1));
+    sim.server.cfg.audio_mute_pc = true;
+    assert!(!sim.server.audio_mute_pc_now(), "nobody listening: the PC must stay as it is");
+    let ctl = a.audio_ctl_packet(true).unwrap();
+    sim.up(&mut a, addr(1), &ctl);
+    assert!(sim.server.audio_mute_pc_now(), "a phone listens in phones-only mode: mute the PC");
+    sim.server.cfg.audio_mute_pc = false;
+    assert!(!sim.server.audio_mute_pc_now(), "PC + phones: never mute");
+    sim.server.cfg.audio_mute_pc = true;
+    let pk = sim.server.sessions()[0].pubkey.clone();
+    sim.server.set_device_audio(&pk, false);
+    assert!(!sim.server.audio_mute_pc_now(), "a blocked phone must not silence the PC");
+}

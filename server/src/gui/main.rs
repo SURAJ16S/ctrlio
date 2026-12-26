@@ -43,6 +43,9 @@ struct Settings {
     panic_hotkey_vk: u32,
     #[serde(default = "yes")]
     sound_to_phones: bool,
+    /// "Phones only": mute the PC output while a phone plays its sound.
+    #[serde(default)]
+    sound_phones_only: bool,
 }
 fn yes() -> bool {
     true
@@ -59,12 +62,13 @@ impl Default for Settings {
             start_server_on_launch: true,
             panic_hotkey_vk: default_hotkey(),
             sound_to_phones: true,
+            sound_phones_only: false,
         }
     }
 }
 impl Settings {
     fn to_config(&self) -> Config {
-        Config { name: self.name.clone(), port: self.port, max_devices: self.max_devices, watchdog_ms: self.watchdog_ms, dead_ms: self.dead_ms, audio_to_phones: self.sound_to_phones, ..Config::default() }
+        Config { name: self.name.clone(), port: self.port, max_devices: self.max_devices, watchdog_ms: self.watchdog_ms, dead_ms: self.dead_ms, audio_to_phones: self.sound_to_phones, audio_mute_pc: self.sound_phones_only, ..Config::default() }
     }
 }
 
@@ -646,11 +650,25 @@ impl App {
         }
         let mut kick = None;
         let mut audio_change: Option<(String, bool)> = None;
-        let mut master = self.settings.sound_to_phones;
-        if ui.checkbox(&mut master, "Send PC sound to phones").on_hover_text("Master switch. When off, no phone receives the PC's audio. Each phone also has its own switch below.").changed() {
-            self.settings.sound_to_phones = master;
-            self.edit.sound_to_phones = master;
-            self.server.lock().unwrap().cfg.audio_to_phones = master;
+        // Where the PC's sound goes: three choices, applied at once.
+        let mut mode = if !self.settings.sound_to_phones { 0 } else if self.settings.sound_phones_only { 2 } else { 1 };
+        let before = mode;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Sound:").strong());
+            ui.radio_value(&mut mode, 0, "PC only").on_hover_text("The PC plays its own sound; no phone gets any.");
+            ui.radio_value(&mut mode, 1, "PC + phones").on_hover_text("The PC keeps playing and phones that ask also play it.");
+            ui.radio_value(&mut mode, 2, "Phones only").on_hover_text("While a phone is playing the PC's sound, the PC itself is silenced. The PC goes back to normal when no phone is listening, or when Ctrlio closes.");
+        });
+        if mode != before {
+            self.settings.sound_to_phones = mode != 0;
+            self.settings.sound_phones_only = mode == 2;
+            self.edit.sound_to_phones = self.settings.sound_to_phones;
+            self.edit.sound_phones_only = self.settings.sound_phones_only;
+            {
+                let mut s = self.server.lock().unwrap();
+                s.cfg.audio_to_phones = self.settings.sound_to_phones;
+                s.cfg.audio_mute_pc = self.settings.sound_phones_only;
+            }
             if let Ok(t) = serde_json::to_string_pretty(&self.settings) {
                 let _ = std::fs::write(self.data_dir.join("settings.json"), t);
             }

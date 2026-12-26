@@ -22,10 +22,12 @@ pub struct Config {
     pub pairing_ttl_ms: u64,
     /// Master switch: send PC audio to phones that ask for it (each phone also needs its own permission).
     pub audio_to_phones: bool,
+    /// "Phones only": silence the PC's own output while at least one phone is receiving its audio.
+    pub audio_mute_pc: bool,
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { name: "PC".into(), port: 47615, max_devices: 4, watchdog_ms: 400, dead_ms: 5000, pairing_ttl_ms: 120_000, audio_to_phones: true }
+        Config { name: "PC".into(), port: 47615, max_devices: 4, watchdog_ms: 400, dead_ms: 5000, pairing_ttl_ms: 120_000, audio_to_phones: true, audio_mute_pc: false }
     }
 }
 
@@ -655,6 +657,11 @@ impl Server {
     pub fn audio_wanted(&self) -> bool {
         let now = self.elapsed_ms();
         self.cfg.audio_to_phones && self.sessions.values().any(|s| s.allow_audio && s.audio_ctl_ms.map_or(false, |t| now.saturating_sub(t) < 4000))
+    }
+
+    /// The PC output should be silent right now: the owner chose "phones only" and a phone is listening.
+    pub fn audio_mute_pc_now(&self) -> bool {
+        self.cfg.audio_mute_pc && self.audio_wanted()
     }
 
     /// Encrypt one slice of captured audio (stereo PCM16) for every phone that asked for it.

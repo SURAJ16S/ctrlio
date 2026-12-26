@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -224,9 +226,12 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
 
         if (typing) TypePanel(conn, (status as? ConnStatus.Connected)?.allowText == true) { typing = false }
 
-        if (menu) Column(
-            Modifier.align(Alignment.Center).fillMaxWidth(0.7f).background(Card, RoundedCornerShape(20.dp)).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        // The menu never grows past the screen: on a short landscape display it scrolls instead of being cut off.
+        if (menu) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.fillMaxWidth(0.78f).heightIn(max = maxHeight - 24.dp).background(Card, RoundedCornerShape(20.dp))
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("Connected to ${server.name}" + ((status as? ConnStatus.Connected)?.let { " as Player ${it.slot + 1}" } ?: ""), color = Ink, fontSize = 18.sp)
             if (((status as? ConnStatus.Connected)?.slot ?: 0) >= 4) Text("Windows games only see 4 gamepads, so this phone works as keyboard and mouse.", color = Warn, fontSize = 12.sp)
@@ -252,11 +257,10 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlatButton("Resume", Modifier.weight(1f)) { menu = false }
                 FlatButton("Type on PC", Modifier.weight(1f)) { menu = false; typing = true }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlatButton("Edit this layout", Modifier.weight(1f)) { menu = false; engine.releaseAll(); onEdit(if (Presets.isPreset(layout.id)) storage.copyOf(layout) else layout) }
+                FlatButton("Edit layout", Modifier.weight(1f)) { menu = false; engine.releaseAll(); onEdit(if (Presets.isPreset(layout.id)) storage.copyOf(layout) else layout) }
                 FlatButton("Disconnect", Modifier.weight(1f), danger = true) { onExit() }
             }
+        }
         }
     }
 }
