@@ -36,13 +36,21 @@ class AudioPlayer(ctx: Context) {
     @Volatile var underruns = 0; private set
     @Volatile var drops = 0; private set
 
+    /**
+     * How much audio is held back before playing, in ms. It starts roomy, grows by 15 ms every time the player runs dry
+     * (a late packet would otherwise be an audible gap) and shrinks by 5 ms after a quiet stretch, so a clean link
+     * settles low and a shaky one settles high.
+     */
+    @Volatile var targetMs = START_MS; private set
+
     /** Estimated delay from arriving at the phone to leaving the speaker (FIFO + output buffer), in ms. */
-    val latencyMs: Int get() = synchronized(lock) { count } / 4 * 1000 / RATE + burst * 2 * 1000 / RATE
+    val latencyMs: Int get() = synchronized(lock) { count } / 4 * 1000 / RATE + burst * 4 * 1000 / RATE
 
     fun start() {
         if (running) return
         running = true
         synchronized(lock) { head = 0; count = 0 }
+        targetMs = START_MS; underruns = 0; drops = 0
         thread = Thread({ loop() }, "audio-play").also { it.priority = Thread.MAX_PRIORITY; it.start() }
     }
 
@@ -75,20 +83,26 @@ class AudioPlayer(ctx: Context) {
             .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(minBuf, chunk * 2))
+            .setBufferSizeInBytes(maxOf(minBuf, chunk * 4))
             .build()
-        try { t.bufferSizeInFrames = burst * 2 } catch (_: Exception) {}
+        try { t.bufferSizeInFrames = burst * 4 } catch (_: Exception) {}
         t.setVolume(volume)
         track = t
         t.play()
         val buf = ByteArray(chunk)
         val silence = ByteArray(chunk)
-        val target = RATE * 4 / 100       // 10 ms before (re)starting
-        val ceiling = RATE * 4 * 40 / 1000 // 40 ms: never hold more than this
         var rebuffering = true
+        var lastUnderrun = System.nanoTime()
+        var lastShrink = lastUnderrun
         try {
             while (running) {
                 var play = false
+                val nowN = System.nanoTime()
+                if (nowN - lastUnderrun > 8_000_000_000L && nowN - lastShrink > 4_000_000_000L && targetMs > MIN_MS) {
+                    targetMs -= 5; lastShrink = nowN
+                }
+                val target = RATE * 4 * targetMs / 1000                 // wait for this much before (re)starting
+                val ceiling = RATE * 4 * (targetMs + 40) / 1000          // never hold more than target + 40 ms
                 synchronized(lock) {
                     if (count > ceiling) { val drop = count - target; head = (head + drop) % cap; count -= drop; drops++ }
                     if (rebuffering && count >= target) rebuffering = false
@@ -101,7 +115,11 @@ class AudioPlayer(ctx: Context) {
                             play = true
                         } else {
                             rebuffering = true
-                            if (System.nanoTime() - lastFeed < 300_000_000L) underruns++
+                            if (System.nanoTime() - lastFeed < 300_000_000L) {
+                                underruns++
+                                targetMs = minOf(MAX_MS, targetMs + 15)
+                                lastUnderrun = nowN; lastShrink = nowN
+                            }
                         }
                     }
                 }
@@ -114,5 +132,10 @@ class AudioPlayer(ctx: Context) {
         }
     }
 
-    companion object { const val RATE = 48_000 }
+    companion object {
+        const val RATE = 48_000
+        const val START_MS = 30
+        const val MIN_MS = 15
+        const val MAX_MS = 120
+    }
 }

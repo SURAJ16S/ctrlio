@@ -81,6 +81,7 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
     var audioOn by remember { mutableStateOf(storage.pcAudio) }
     var volume by remember { mutableStateOf(storage.audioVolume) }
     var latency by remember { mutableStateOf(0) }
+    var dropouts by remember { mutableStateOf(0) }
     player.volume = volume
     DisposableEffect(epoch, audioOn) {
         conn.onAudio = if (audioOn) { pcm -> player.feed(pcm) } else null
@@ -88,7 +89,7 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
         if (audioOn) player.start() else player.stop()
         onDispose { player.stop() }
     }
-    androidx.compose.runtime.LaunchedEffect(menu, audioOn) { while (menu && audioOn) { latency = player.latencyMs; kotlinx.coroutines.delay(400) } }
+    androidx.compose.runtime.LaunchedEffect(menu, audioOn) { while (menu && audioOn) { latency = player.latencyMs; dropouts = player.underruns; kotlinx.coroutines.delay(400) } }
     val rtt by conn.rttMs.collectAsState()
     val roster by conn.roster.collectAsState()
 
@@ -249,7 +250,7 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("PC sound on this phone", color = Ink, fontSize = 15.sp)
-                    Text(if (audioOn) "Playing the PC's audio · about $latency ms behind" else "Off. The PC keeps playing on its own speakers.", color = Muted, fontSize = 12.sp)
+                    Text(if (audioOn) "Playing the PC's audio · about $latency ms behind · $dropouts dropouts" else "Off. The PC keeps playing on its own speakers.", color = Muted, fontSize = 12.sp)
                 }
                 Switch(audioOn, { audioOn = it; storage.pcAudio = it })
             }
