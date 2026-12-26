@@ -12,6 +12,7 @@ pub enum ClientEvent {
     StateAck { state_seq: u32, text_ack: u16 },
     Pong { ts: u32, max_players: u8, players: u16 },
     Rumble { large: u8, small: u8, ms: u16 },
+    Audio { aseq: u32, ts_ms: u32, frames: u16, pcm: Vec<u8> },
 }
 
 pub struct Client {
@@ -117,6 +118,10 @@ impl Client {
                         Some(ClientEvent::Pong { ts, max_players: r.u8().unwrap_or(0), players: r.u16().unwrap_or(0) })
                     }
                     MsgType::Rumble => Some(ClientEvent::Rumble { large: r.u8()?, small: r.u8()?, ms: r.u16()? }),
+                    MsgType::AudioData => {
+                        let (aseq, ts_ms, frames) = (r.u32()?, r.u32()?, r.u16()?);
+                        Some(ClientEvent::Audio { aseq, ts_ms, frames, pcm: r.rest().to_vec() })
+                    }
                     _ => None,
                 }
             }
@@ -147,6 +152,10 @@ impl Client {
         let mut p = id.to_le_bytes().to_vec();
         p.extend_from_slice(text.as_bytes());
         self.send(MsgType::Text, &p)
+    }
+    /// Ask the PC to start (`on`) or stop sending its audio to this phone.
+    pub fn audio_ctl_packet(&mut self, on: bool) -> Option<Vec<u8>> {
+        self.send(MsgType::AudioCtl, &[on as u8, AUDIO_FMT_PCM16_48K_STEREO])
     }
     pub fn bye_packet(&mut self) -> Option<Vec<u8>> {
         self.send(MsgType::Bye, &[])

@@ -6,6 +6,7 @@ sealed interface GlpEvent {
     data class StateAck(val stateSeq: Int, val textAck: Int) : GlpEvent
     data class Pong(val ts: Int, val maxPlayers: Int = 0, val players: Int = 0) : GlpEvent
     data class Rumble(val large: Int, val small: Int, val ms: Int) : GlpEvent
+    data class Audio(val seq: Int, val tsMs: Int, val pcm: ByteArray) : GlpEvent
 }
 
 /** Server info from an ANNOUNCE datagram. */
@@ -75,6 +76,7 @@ class GlpSession(private val staticSecret: ByteArray, private val serverPub: Byt
                     when (h.type) {
                         W.T_STATE_ACK -> GlpEvent.StateAck(b.int, b.short.toInt() and 0xFFFF)
                         W.T_PONG -> { val ts = b.int; if (b.remaining() >= 3) GlpEvent.Pong(ts, b.get().toInt() and 0xFF, b.short.toInt() and 0xFFFF) else GlpEvent.Pong(ts) }
+                        W.T_AUDIO_DATA -> { val seq = b.int; val ts = b.int; val frames = b.short.toInt() and 0xFFFF; val pcm = ByteArray(minOf(frames * 4, b.remaining())); b.get(pcm); GlpEvent.Audio(seq, ts, pcm) }
                         W.T_RUMBLE -> GlpEvent.Rumble(b.get().toInt() and 0xFF, b.get().toInt() and 0xFF, b.short.toInt() and 0xFFFF)
                         else -> null
                     }
@@ -95,6 +97,7 @@ class GlpSession(private val staticSecret: ByteArray, private val serverPub: Byt
 
     fun statePacket(s: GState): ByteArray? = send(W.T_STATE, s.encode())
     fun pingPacket(ts: Int): ByteArray? = send(W.T_PING, leBuffer(4).putInt(ts).array())
+    fun audioCtlPacket(on: Boolean): ByteArray? = send(W.T_AUDIO_CTL, byteArrayOf(if (on) 1 else 0, W.AUDIO_FMT_PCM16_48K_STEREO.toByte()))
     fun byePacket(): ByteArray? = send(W.T_BYE, ByteArray(0))
     fun textPacket(id: Int, text: String): ByteArray? =
         send(W.T_TEXT, leBuffer(2).putShort(id.toShort()).array() + text.toByteArray(Charsets.UTF_8))

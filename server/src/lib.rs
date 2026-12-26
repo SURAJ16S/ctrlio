@@ -1,5 +1,9 @@
 //! Ctrlio protocol (GLP v1) server core.
 //! Pure, time-injected logic (no sockets) so it can be tested deterministically.
+#[cfg(windows)]
+pub mod audio;
+#[cfg(windows)]
+pub mod procs;
 pub mod backend;
 pub mod client;
 pub mod crypto;

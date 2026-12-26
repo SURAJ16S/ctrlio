@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +74,19 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
         Connection(storage.identitySecret(), server, storage.deviceName) { _ -> engine.snapshot(SystemClock.uptimeMillis()) }
     }
     val status by conn.status.collectAsState()
+    // PC sound: the phone asks the PC for its audio and plays it (see AudioPlayer for how delay is kept small).
+    val player = remember { com.gamepadlink.net.AudioPlayer(ctx) }
+    var audioOn by remember { mutableStateOf(storage.pcAudio) }
+    var volume by remember { mutableStateOf(storage.audioVolume) }
+    var latency by remember { mutableStateOf(0) }
+    player.volume = volume
+    DisposableEffect(epoch, audioOn) {
+        conn.onAudio = if (audioOn) { pcm -> player.feed(pcm) } else null
+        conn.audioWanted = audioOn
+        if (audioOn) player.start() else player.stop()
+        onDispose { player.stop() }
+    }
+    androidx.compose.runtime.LaunchedEffect(menu, audioOn) { while (menu && audioOn) { latency = player.latencyMs; kotlinx.coroutines.delay(400) } }
     val rtt by conn.rttMs.collectAsState()
     val roster by conn.roster.collectAsState()
 
@@ -226,6 +241,14 @@ fun PlayScreen(storage: Storage, server: ServerRef, code: String?, layoutId: Str
                     ) { Text(l.name, color = if (on) Palette.onAccent else Palette.buttonInk, fontSize = 14.sp) }
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("PC sound on this phone", color = Ink, fontSize = 15.sp)
+                    Text(if (audioOn) "Playing the PC's audio · about $latency ms behind" else "Off. The PC keeps playing on its own speakers.", color = Muted, fontSize = 12.sp)
+                }
+                Switch(audioOn, { audioOn = it; storage.pcAudio = it })
+            }
+            if (audioOn) Slider(volume, { volume = it; storage.audioVolume = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlatButton("Resume", Modifier.weight(1f)) { menu = false }
                 FlatButton("Type on PC", Modifier.weight(1f)) { menu = false; typing = true }

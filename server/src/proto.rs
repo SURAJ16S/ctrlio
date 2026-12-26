@@ -5,6 +5,10 @@ pub const VERSION: u8 = 1;
 pub const HEADER_LEN: usize = 16;
 pub const TAG_LEN: usize = 16;
 pub const MAX_DATAGRAM: usize = 512;
+/// AUDIO_CTL format byte: signed 16-bit little-endian PCM, 2 channels, 48 000 Hz (lossless "CD quality").
+pub const AUDIO_FMT_PCM16_48K_STEREO: u8 = 1;
+/// PCM frames (per channel) in one AUDIO_DATA packet: 240 = 5 ms.
+pub const AUDIO_FRAMES_PER_PACKET: usize = 240;
 pub const MAX_KEYS: usize = 24;
 pub const MAX_MOUSE_DELTA: i16 = 2000;
 pub const MAX_NAME: usize = 32;
@@ -25,6 +29,10 @@ pub enum MsgType {
     Pong = 0x21,
     Rumble = 0x30,
     Text = 0x31,
+    /// phone -> PC: start/stop sending PC audio to this phone (repeated every second while wanted)
+    AudioCtl = 0x50,
+    /// PC -> phone: a slice of PC audio (PCM16 stereo 48 kHz)
+    AudioData = 0x51,
     Bye = 0x40,
 }
 
@@ -43,6 +51,8 @@ impl MsgType {
             0x21 => Pong,
             0x30 => Rumble,
             0x31 => Text,
+            0x50 => AudioCtl,
+            0x51 => AudioData,
             0x40 => Bye,
             _ => return None,
         })

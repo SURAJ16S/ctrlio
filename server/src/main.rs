@@ -13,6 +13,7 @@ fn main() {
     }
     let mut pair = false;
     let mut dry = false;
+    let mut replace = false;
     let mut data = glp::default_data_dir();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -22,13 +23,30 @@ fn main() {
             "--data" => data = args.next().expect("--data needs a path").into(),
             "--pair" => pair = true,
             "--dry-run" => dry = true,
+            "--replace" => replace = true,
             _ => {
-                eprintln!("usage: ctrlio-server [--port N] [--name NAME] [--data DIR] [--pair] [--dry-run]");
+                eprintln!("usage: ctrlio-server [--port N] [--name NAME] [--data DIR] [--pair] [--dry-run] [--replace]");
                 return;
             }
         }
     }
 
+    #[cfg(windows)]
+    if let Some(o) = glp::procs::udp_port_owner(cfg.port) {
+        if o.is_ctrlio() && replace {
+            println!("  closing the Ctrlio that is already running ({} · PID {})...", o.exe, o.pid);
+            if !(glp::procs::terminate(o.pid) && glp::procs::wait_free(cfg.port, 3000)) {
+                eprintln!("could not close it; close it yourself and try again");
+                std::process::exit(1);
+            }
+        } else if o.is_ctrlio() {
+            eprintln!("Ctrlio is already running ({} · PID {}) and is using UDP port {}.\nClose it, or start this one with --replace to close it first.", o.exe, o.pid, cfg.port);
+            std::process::exit(1);
+        } else {
+            eprintln!("UDP port {} is in use by {} (PID {}). Close it or choose another port with --port.", cfg.port, if o.exe.is_empty() { "another program" } else { &o.exe }, o.pid);
+            std::process::exit(1);
+        }
+    }
     let store = Store::open(data.clone()).expect("cannot open data directory");
     let backend: Box<dyn InputBackend> = if dry {
         Box::new(Recorder { print: true, ..Default::default() })

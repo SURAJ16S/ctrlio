@@ -57,4 +57,15 @@ class WireTest {
         // ordinary motion while held is not an edge
         assertEquals(GState(lx = 20000).edgeSignature(), GState(lx = 12000).edgeSignature())
     }
+
+    @Test fun audioPacketsRoundTrip() {
+        val (sid, key) = 7 to ByteArray(32) { it.toByte() }
+        val pcm = ByteArray(960) { (it * 5).toByte() }
+        val payload = java.nio.ByteBuffer.allocate(10 + pcm.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(42).putInt(1234).putShort(240).put(pcm).array()
+        val pkt = Crypto.seal(W.T_AUDIO_DATA, sid, 1, key, payload)
+        val (hdr, pl) = Crypto.open(pkt, key)!!
+        assertEquals(W.T_AUDIO_DATA, hdr.type)
+        assertArrayEquals(payload, pl)
+    }
 }

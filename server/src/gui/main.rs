@@ -41,6 +41,11 @@ struct Settings {
     start_server_on_launch: bool,
     #[serde(default = "default_hotkey")]
     panic_hotkey_vk: u32,
+    #[serde(default = "yes")]
+    sound_to_phones: bool,
+}
+fn yes() -> bool {
+    true
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -53,12 +58,13 @@ impl Default for Settings {
             dead_ms: d.dead_ms,
             start_server_on_launch: true,
             panic_hotkey_vk: default_hotkey(),
+            sound_to_phones: true,
         }
     }
 }
 impl Settings {
     fn to_config(&self) -> Config {
-        Config { name: self.name.clone(), port: self.port, max_devices: self.max_devices, watchdog_ms: self.watchdog_ms, dead_ms: self.dead_ms, ..Config::default() }
+        Config { name: self.name.clone(), port: self.port, max_devices: self.max_devices, watchdog_ms: self.watchdog_ms, dead_ms: self.dead_ms, audio_to_phones: self.sound_to_phones, ..Config::default() }
     }
 }
 
@@ -80,6 +86,8 @@ struct App {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<std::io::Result<()>>>,
     run_error: Option<String>,
+    /// Another Ctrlio already holds the port: offered to the user to close it.
+    conflict: Option<glp::procs::Owner>,
     backend_warning: Option<String>,
     tab: Tab,
     tester: tester::Tester,
@@ -172,6 +180,7 @@ impl App {
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
             run_error: None,
+            conflict: None,
             backend_warning,
             tab: initial_tab.unwrap_or(Tab::Devices),
             tester: tester::Tester::default(),
@@ -215,6 +224,17 @@ impl App {
             return;
         }
         self.run_error = None;
+        self.conflict = None;
+        #[cfg(windows)]
+        if let Some(o) = glp::procs::udp_port_owner(self.settings.port) {
+            if o.is_ctrlio() {
+                self.conflict = Some(o);
+            } else {
+                let who = if o.exe.is_empty() { format!("another program (PID {})", o.pid) } else { format!("{} (PID {})", o.exe, o.pid) };
+                self.run_error = Some(format!("UDP port {} is in use by {who}. Close it, or change the port in Settings.", self.settings.port));
+            }
+            return;
+        }
         self.stop = Arc::new(AtomicBool::new(false));
         let (s, st) = (self.server.clone(), self.stop.clone());
         self.thread = Some(std::thread::spawn(move || glp::udp::run(s, st)));
@@ -541,6 +561,25 @@ impl eframe::App for App {
                     ui.weak(hk);
                 });
             });
+            #[cfg(windows)]
+            if let Some(o) = self.conflict.clone() {
+                ui.add_space(4.0);
+                ui.colored_label(WARN, format!("⚠ Ctrlio is already running ({} · PID {}) and is using port {}.", o.exe, o.pid, self.settings.port));
+                ui.horizontal(|ui| {
+                    if ui.button("Close it and start here").clicked() {
+                        if glp::procs::terminate(o.pid) && glp::procs::wait_free(self.settings.port, 3000) {
+                            self.say(format!("closed {} (PID {})", o.exe, o.pid), Color32::GRAY);
+                            self.start();
+                        } else {
+                            self.conflict = None;
+                            self.run_error = Some("Could not close the other Ctrlio. Close it yourself, then press Start.".into());
+                        }
+                    }
+                    if ui.button("Keep it, don't start here").clicked() {
+                        self.conflict = None;
+                    }
+                });
+            }
             if let Some(e) = &self.run_error {
                 ui.add_space(4.0);
                 ui.colored_label(BAD, format!("⚠ {e}"));
@@ -606,6 +645,17 @@ impl App {
             return;
         }
         let mut kick = None;
+        let mut audio_change: Option<(String, bool)> = None;
+        let mut master = self.settings.sound_to_phones;
+        if ui.checkbox(&mut master, "Send PC sound to phones").on_hover_text("Master switch. When off, no phone receives the PC's audio. Each phone also has its own switch below.").changed() {
+            self.settings.sound_to_phones = master;
+            self.edit.sound_to_phones = master;
+            self.server.lock().unwrap().cfg.audio_to_phones = master;
+            if let Ok(t) = serde_json::to_string_pretty(&self.settings) {
+                let _ = std::fs::write(self.data_dir.join("settings.json"), t);
+            }
+        }
+        ui.add_space(4.0);
         ui.vertical(|ui| {
             for s in sessions {
                 let age = now.saturating_sub(s.last_rx_ms);
@@ -628,6 +678,17 @@ impl App {
                             }
                         });
                     });
+                    ui.horizontal(|ui| {
+                        let mut a = s.allow_audio;
+                        if ui.checkbox(&mut a, "Sound").on_hover_text("Let this phone play the PC's audio.").changed() {
+                            audio_change = Some((s.pubkey.clone(), a));
+                        }
+                        if s.audio_streaming {
+                            pill(ui, "🔊 playing PC sound", GOOD);
+                        } else if s.allow_audio && !self.settings.sound_to_phones {
+                            ui.weak("(master switch is off)");
+                        }
+                    });
                     ui.weak(format!("Pad slot {}   •   {}   •   last packet {age} ms ago   •   loss {:.1}%", s.slot, s.addr.ip(), s.loss_pct));
                     ui.add_space(6.0);
                     held_view(ui, s);
@@ -637,6 +698,9 @@ impl App {
         });
         if let Some(id) = kick {
             self.server.lock().unwrap().kick(id, "disconnected from the server");
+        }
+        if let Some((pk, a)) = audio_change {
+            self.server.lock().unwrap().set_device_audio(&pk, a);
         }
     }
 
@@ -738,6 +802,7 @@ impl App {
         }
         let mut revoke = None;
         let mut text_change = None;
+        let mut audio_change: Option<(String, bool)> = None;
         for d in &devices {
             card(ui, Color32::GRAY, |ui| {
                 ui.horizontal(|ui| {
@@ -757,6 +822,10 @@ impl App {
                         if ui.checkbox(&mut allow, "Allow typing text on this PC").on_hover_text("Lets this phone's keyboard type text. Off by default for safety.").changed() {
                             text_change = Some((d.pubkey.clone(), allow));
                         }
+                        let mut snd = d.allow_audio;
+                        if ui.checkbox(&mut snd, "Allow PC sound").on_hover_text("Lets this phone play the PC's audio.").changed() {
+                            audio_change = Some((d.pubkey.clone(), snd));
+                        }
                     });
                 });
             });
@@ -769,6 +838,9 @@ impl App {
         }
         if let Some((pk, a)) = text_change {
             self.server.lock().unwrap().set_device_text(&pk, a);
+        }
+        if let Some((pk, a)) = audio_change {
+            self.server.lock().unwrap().set_device_audio(&pk, a);
         }
     }
 

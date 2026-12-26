@@ -20,10 +20,12 @@ pub struct Config {
     /// No valid packet for this long => close the session.
     pub dead_ms: u64,
     pub pairing_ttl_ms: u64,
+    /// Master switch: send PC audio to phones that ask for it (each phone also needs its own permission).
+    pub audio_to_phones: bool,
 }
 impl Default for Config {
     fn default() -> Self {
-        Config { name: "PC".into(), port: 47615, max_devices: 4, watchdog_ms: 400, dead_ms: 5000, pairing_ttl_ms: 120_000 }
+        Config { name: "PC".into(), port: 47615, max_devices: 4, watchdog_ms: 400, dead_ms: 5000, pairing_ttl_ms: 120_000, audio_to_phones: true }
     }
 }
 
@@ -35,6 +37,13 @@ pub struct TrustedDevice {
     /// Allow this device to type text (TEXT messages). Off by default.
     #[serde(default)]
     pub allow_text: bool,
+    /// Allow this device to receive the PC's audio. On by default; the owner can switch it off per phone.
+    #[serde(default = "yes")]
+    pub allow_audio: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Persistent identity + trusted device list. `dir = None` keeps everything in memory.
@@ -81,12 +90,18 @@ impl Store {
         if let Some(d) = self.devices.iter_mut().find(|d| d.pubkey == h) {
             d.name = name.to_string();
         } else {
-            self.devices.push(TrustedDevice { name: name.to_string(), pubkey: h, allow_text: false });
+            self.devices.push(TrustedDevice { name: name.to_string(), pubkey: h, allow_text: false, allow_audio: true });
         }
         self.save();
     }
     pub fn revoke(&mut self, pubkey_hex: &str) {
         self.devices.retain(|d| d.pubkey != pubkey_hex);
+        self.save();
+    }
+    pub fn set_allow_audio(&mut self, pubkey_hex: &str, allow: bool) {
+        if let Some(d) = self.devices.iter_mut().find(|d| d.pubkey == pubkey_hex) {
+            d.allow_audio = allow;
+        }
         self.save();
     }
     pub fn set_allow_text(&mut self, pubkey_hex: &str, allow: bool) {
@@ -130,6 +145,10 @@ pub struct SessionInfo {
     /// Estimated packet loss since the session started, from gaps in the packet counter.
     pub loss_pct: f32,
     pub states_applied: u64,
+    /// This phone may receive PC audio (owner permission).
+    pub allow_audio: bool,
+    /// PC audio is being sent to this phone right now.
+    pub audio_streaming: bool,
 }
 
 #[derive(Default)]
@@ -148,6 +167,7 @@ struct Session {
     name: String,
     slot: u8,
     allow_text: bool,
+    allow_audio: bool,
     key_rx: crypto::Key,
     key_tx: crypto::Key,
     replay: ReplayWindow,
@@ -164,6 +184,8 @@ struct Session {
     rx_count: u64,
     max_seq: u64,
     states_applied: u64,
+    /// PC audio is streamed to this phone; value = time of its last AUDIO_CTL (ms). Lapses after 4 s without a repeat.
+    audio_ctl_ms: Option<u64>,
 }
 
 impl Session {
@@ -269,6 +291,14 @@ impl Server {
         }
     }
 
+    /// Let a device receive (or not) the PC's audio; applies to a live session immediately.
+    pub fn set_device_audio(&mut self, pubkey_hex: &str, allow: bool) {
+        self.store.set_allow_audio(pubkey_hex, allow);
+        for s in self.sessions.values_mut().filter(|s| hex::encode(s.pubkey) == pubkey_hex) {
+            s.allow_audio = allow;
+        }
+    }
+
     pub fn public_key(&self) -> [u8; 32] {
         *self.public.as_bytes()
     }
@@ -307,6 +337,8 @@ impl Server {
                 mouse_buttons: s.applied.buttons,
                 loss_pct: if s.max_seq == 0 { 0.0 } else { (100.0 * (1.0 - s.rx_count as f64 / s.max_seq as f64)).max(0.0) as f32 },
                 states_applied: s.states_applied,
+                allow_audio: s.allow_audio,
+                audio_streaming: self.cfg.audio_to_phones && s.allow_audio && s.audio_ctl_ms.map_or(false, |t| self.elapsed_ms().saturating_sub(t) < 4000),
             })
             .collect()
     }
@@ -454,6 +486,7 @@ impl Server {
         let ss1 = self.store.secret.diffie_hellman(&PublicKey::from(ce));
 
         let allow_text;
+        let allow_audio;
         if pairing {
             let Some(p) = self.pairing.as_mut() else {
                 self.events.push(ServerEvent::Rejected { reason: REJECT_BAD_CODE });
@@ -475,12 +508,14 @@ impl Server {
             self.store.add(&name, &cs);
             self.events.push(ServerEvent::Paired { name: name.clone() });
             allow_text = false;
+            allow_audio = true;
         } else {
             let Some(dev) = self.store.find(&cs) else {
                 self.events.push(ServerEvent::Rejected { reason: REJECT_REVOKED });
                 return vec![self.reject(from, REJECT_REVOKED)];
             };
             allow_text = dev.allow_text;
+            allow_audio = dev.allow_audio;
             if !crypto::verify_hello_proof(ss2.as_bytes(), None, &nonce, &transcript, &proof) {
                 return vec![]; // not the key holder: stay silent
             }
@@ -511,6 +546,7 @@ impl Server {
             name: truncate_name(&name),
             slot,
             allow_text,
+            allow_audio,
             key_rx: keys.c2s,
             key_tx: keys.s2c,
             replay: ReplayWindow::default(),
@@ -524,6 +560,7 @@ impl Server {
             rx_count: 0,
             max_seq: 0,
             states_applied: 0,
+            audio_ctl_ms: None,
         };
         let mut p = vec![slot, allow_text as u8]; // flags bit 0: this phone may type text
         p.extend_from_slice(&(self.cfg.watchdog_ms as u16).to_le_bytes());
@@ -599,6 +636,10 @@ impl Server {
                 ack.extend_from_slice(&s.last_text_id.unwrap_or(0xFFFF).to_le_bytes());
                 vec![s.send(MsgType::StateAck, &ack)]
             }
+            MsgType::AudioCtl => {
+                s.audio_ctl_ms = if payload.first() == Some(&1) && payload.get(1) == Some(&AUDIO_FMT_PCM16_48K_STEREO) { Some(now_ms) } else { None };
+                vec![]
+            }
             MsgType::Bye => {
                 let id = s.id;
                 if let Some(mut s) = self.sessions.remove(&id) {
@@ -608,6 +649,30 @@ impl Server {
             }
             _ => vec![],
         }
+    }
+
+    /// True while at least one phone wants PC audio (its request is repeated every second).
+    pub fn audio_wanted(&self) -> bool {
+        let now = self.elapsed_ms();
+        self.cfg.audio_to_phones && self.sessions.values().any(|s| s.allow_audio && s.audio_ctl_ms.map_or(false, |t| now.saturating_sub(t) < 4000))
+    }
+
+    /// Encrypt one slice of captured audio (stereo PCM16) for every phone that asked for it.
+    pub fn audio_packets(&mut self, aseq: u32, pcm: &[u8]) -> Vec<Outgoing> {
+        let now = self.elapsed_ms();
+        let mut p = Vec::with_capacity(10 + pcm.len());
+        p.extend_from_slice(&aseq.to_le_bytes());
+        p.extend_from_slice(&(now as u32).to_le_bytes());
+        p.extend_from_slice(&((pcm.len() / 4) as u16).to_le_bytes());
+        p.extend_from_slice(pcm);
+        if !self.cfg.audio_to_phones {
+            return vec![];
+        }
+        self.sessions
+            .values_mut()
+            .filter(|s| s.allow_audio && s.audio_ctl_ms.map_or(false, |t| now.saturating_sub(t) < 4000))
+            .map(|s| s.send(MsgType::AudioData, &p))
+            .collect()
     }
 
     /// Build a RUMBLE packet for a session slot (call from the pad's force-feedback callback).

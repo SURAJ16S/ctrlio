@@ -38,6 +38,12 @@ class Storage(private val ctx: Context) {
         get() = prefs.getString("deviceName", null) ?: "My phone"
         set(v) = prefs.edit().putString("deviceName", v.take(32)).apply()
 
+    var pcAudio: Boolean
+        get() = prefs.getBoolean("pc_audio", false)
+        set(v) = prefs.edit().putBoolean("pc_audio", v).apply()
+    var audioVolume: Float
+        get() = prefs.getFloat("audio_volume", 1f)
+        set(v) = prefs.edit().putFloat("audio_volume", v).apply()
     var haptics: Boolean
         get() = prefs.getBoolean("haptics", true)
         set(v) = prefs.edit().putBoolean("haptics", v).apply()

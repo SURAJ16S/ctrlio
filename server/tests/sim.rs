@@ -555,3 +555,64 @@ fn pong_tells_every_phone_who_is_playing() {
     let ev = ping(&mut sim, &mut cs[2], 3);
     assert_eq!(ev, vec![ClientEvent::Pong { ts: 5, max_players: 8, players: 0b101 }], "slot 1 is free after player 2 leaves");
 }
+
+#[test]
+fn audio_flows_only_to_phones_that_asked_and_decodes_bit_exact() {
+    let mut sim = Sim::new(9, 0.0);
+    let (mut a, mut b) = (sim.new_client("A"), sim.new_client("B"));
+    sim.pair(&mut a, addr(1));
+    sim.pair(&mut b, addr(2));
+    let pcm: Vec<u8> = (0..960u32).map(|i| (i * 7 + 3) as u8).collect();
+    // nobody asked: nothing is sent
+    assert!(!sim.server.audio_wanted());
+    assert!(sim.server.audio_packets(1, &pcm).is_empty());
+    // only phone A asks
+    let ctl = a.audio_ctl_packet(true).unwrap();
+    sim.up(&mut a, addr(1), &ctl);
+    assert!(sim.server.audio_wanted());
+    let out = sim.server.audio_packets(2, &pcm);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].to, addr(1));
+    match a.handle(&out[0].data) {
+        Some(ClientEvent::Audio { aseq, frames, pcm: got, .. }) => {
+            assert_eq!((aseq, frames as usize), (2, 240));
+            assert_eq!(got, pcm, "audio must arrive bit-exact");
+        }
+        other => panic!("expected audio, got {other:?}"),
+    }
+    // A stops: silence again
+    let stop = a.audio_ctl_packet(false).unwrap();
+    sim.up(&mut a, addr(1), &stop);
+    assert!(sim.server.audio_packets(3, &pcm).is_empty());
+}
+
+#[test]
+fn owner_can_block_sound_per_phone_and_with_a_master_switch() {
+    let mut sim = Sim::new(11, 0.0);
+    let (mut a, mut b) = (sim.new_client("A"), sim.new_client("B"));
+    sim.pair(&mut a, addr(1));
+    sim.pair(&mut b, addr(2));
+    for (c, n) in [(&mut a, 1u16), (&mut b, 2)] {
+        let ctl = c.audio_ctl_packet(true).unwrap();
+        sim.up(c, addr(n), &ctl);
+    }
+    let pcm = vec![1u8; 960];
+    assert_eq!(sim.server.audio_packets(1, &pcm).len(), 2, "both phones asked and are allowed by default");
+    // owner blocks phone A only
+    let pk_a = sim.server.sessions().into_iter().find(|s| s.name == "A").unwrap().pubkey;
+    sim.server.set_device_audio(&pk_a, false);
+    let out = sim.server.audio_packets(2, &pcm);
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].to, addr(2));
+    let info = sim.server.sessions();
+    assert!(!info.iter().find(|s| s.name == "A").unwrap().audio_streaming);
+    assert!(info.iter().find(|s| s.name == "B").unwrap().audio_streaming);
+    // master switch off: nobody gets anything and capture is told nobody is listening
+    sim.server.cfg.audio_to_phones = false;
+    assert!(sim.server.audio_packets(3, &pcm).is_empty());
+    assert!(!sim.server.audio_wanted());
+    // back on, A re-allowed: both again
+    sim.server.cfg.audio_to_phones = true;
+    sim.server.set_device_audio(&pk_a, true);
+    assert_eq!(sim.server.audio_packets(4, &pcm).len(), 2);
+}

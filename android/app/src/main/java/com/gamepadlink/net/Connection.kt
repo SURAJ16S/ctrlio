@@ -69,6 +69,9 @@ class Connection(
     @Volatile private var inflightText: String? = null
 
     @Volatile var onRumble: ((large: Int, small: Int, ms: Int) -> Unit)? = null
+    /** PC audio slices (stereo PCM16, 48 kHz); only sent by the PC while [audioWanted]. */
+    @Volatile var onAudio: ((ByteArray) -> Unit)? = null
+    @Volatile var audioWanted = false
     @Volatile private var stopRequested = false
     @Volatile private var pairingCode: String? = null
     private var thread: Thread? = null
@@ -105,6 +108,8 @@ class Connection(
         var lastSend = 0L
         var lastPing = -1000L
         var lastPoll = 0L
+        var audioSent = false
+        var lastAudioCtl = -10_000L
         var lastSig: List<Int>? = null
         var burstLeft = 0
         var burstAt = 0L
@@ -131,6 +136,7 @@ class Connection(
                         }
                         is GlpEvent.StateAck -> { lastRx = now(); if (inflightText != null && ev.textAck == textId) { inflightText = null; textTries = 0; _textPending.value = textQueue.size } }
                         is GlpEvent.Pong -> { lastRx = now(); _rtt.value = (now().toInt() - ev.ts).coerceAtLeast(0); if (ev.maxPlayers > 0) _roster.value = Roster(ev.maxPlayers, ev.players) }
+                        is GlpEvent.Audio -> { lastRx = now(); onAudio?.invoke(ev.pcm) }
                         is GlpEvent.Rumble -> { lastRx = now(); onRumble?.invoke(ev.large, ev.small, ev.ms) }
                         null -> {}
                     }
@@ -162,6 +168,9 @@ class Connection(
                         else { send(session.textPacket(textId, piece)); textSentAt = t }
                     }
                 }
+                // ---- PC audio request: sent on change, then repeated every second (the PC stops after 4 s of silence) ----
+                val aw = audioWanted
+                if (aw != audioSent || (aw && t - lastAudioCtl >= 1000)) { send(session.audioCtlPacket(aw)); audioSent = aw; lastAudioCtl = t }
                 if (t - lastPing >= 1000) { send(session.pingPacket(t.toInt())); lastPing = t }
 
                 // ---- snapshots (polled every ~5 ms: cheap, and edge latency stays under 5 ms) ----

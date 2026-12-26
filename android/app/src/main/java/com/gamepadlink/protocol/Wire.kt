@@ -25,6 +25,9 @@ object W {
     const val T_PONG = 0x21
     const val T_RUMBLE = 0x30
     const val T_TEXT = 0x31
+    const val T_AUDIO_CTL = 0x50
+    const val T_AUDIO_DATA = 0x51
+    const val AUDIO_FMT_PCM16_48K_STEREO = 1
     const val T_BYE = 0x40
 
     const val MODE_PAD = 0

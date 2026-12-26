@@ -20,7 +20,7 @@ Ctrlio has two parts:
 | **Ctrlio for Android** | The controller you hold. Touch layouts, tilt steering, gyro aiming, typing. | `android/` |
 | **Ctrlio for Windows** | A small app on your PC that receives the inputs and turns them into a virtual Xbox 360 controller, keyboard and mouse. | `server/` (ready-made files are in `Ctrlio-Release/`) |
 
-They talk over your own Wi-Fi with an encrypted UDP protocol (GLP v1, see [PROTOCOL.md](PROTOCOL.md)). There are **no accounts, no ads, no analytics and nothing goes to the internet.**
+They talk over your own Wi-Fi, or over a **USB cable** with USB tethering, using an encrypted UDP protocol (GLP v1, see [PROTOCOL.md](PROTOCOL.md)). There are **no accounts, no ads, no analytics and nothing goes to the internet.**
 
 > Ctrlio was previously called Padwave during development.
 
@@ -52,7 +52,7 @@ They talk over your own Wi-Fi with an encrypted UDP protocol (GLP v1, see [PROTO
 4. **Pair.** On the PC open **Pair a phone → Start pairing**. On the phone tap **Find my PC** (or **Pair by QR** and scan the code). A 6-digit code and QR appear for 2 minutes.
 5. **Play.** Pick a controller tile (Xbox, Racing, Mouse, Keyboard, Slides) and tap the big round connect button. Next time the phone reconnects by itself, no code needed.
 
-Phone and PC must be on the **same Wi-Fi** (5 GHz gives the lowest delay), or the PC can share a hotspot / USB tethering with the phone.
+Phone and PC must be on the **same Wi-Fi** (5 GHz gives the lowest delay), or connected by a **USB cable with USB tethering** on (see [wired connection](#8-special-features-in-detail)).
 
 ---
 
@@ -72,7 +72,7 @@ Phone and PC must be on the **same Wi-Fi** (5 GHz gives the lowest delay), or th
 Open `ctrlio-gui.exe`. The top bar shows the server state (**Running • UDP 47615**), **Start / Stop server**, the red **Release all inputs** panic button and its shortcut. The left menu has five pages; on a narrow window it shrinks to icons.
 
 ### Devices
-Every connected phone gets a card: name, status (**Active**, **Weak connection**, **Inputs released**, **Panic: ignoring input**), pad slot, IP address, time since the last packet and packet loss. Each card shows a **live drawing of the gamepad** that lights up with what that phone is pressing, plus stick/trigger numbers and any keys or mouse buttons held. **Disconnect** removes a phone.
+Every connected phone gets a card: name, status (**Active**, **Weak connection**, **Inputs released**, **Panic: ignoring input**), pad slot, IP address, time since the last packet and packet loss. Each card shows a **live drawing of the gamepad** that lights up with what that phone is pressing, plus stick/trigger numbers and any keys or mouse buttons held. **Disconnect** removes a phone. Each card also has a **Sound** checkbox (may this phone play the PC's audio) and shows **🔊 playing PC sound** while it does. The checkbox **Send PC sound to phones** at the top is a master switch for all phones.
 
 ### Tester
 A full **gamepad tester**, like the online ones but built in:
@@ -89,6 +89,7 @@ A full **gamepad tester**, like the online ones but built in:
 Every paired phone, with its key fingerprint.
 - **Revoke** (click twice to confirm) disconnects it at once and forgets it.
 - **Allow typing text on this PC** is a per-phone switch, **off by default** (see typing, section 8).
+- **Allow PC sound** is a per-phone switch, **on by default** (see PC sound, section 8).
 
 ### Settings
 | Setting | Meaning |
@@ -113,11 +114,11 @@ When a phone presses its **Highlight** button, a translucent yellow circle (120 
 ### Command-line server (optional)
 `ctrlio-server.exe` is the same engine without a window, with a coloured console view:
 ```
-ctrlio-server [--port N] [--name NAME] [--data DIR] [--pair] [--dry-run]
+ctrlio-server [--port N] [--name NAME] [--data DIR] [--pair] [--dry-run] [--replace]
 ```
-`--pair` opens a pairing window at start; `--dry-run` prints inputs instead of sending them (safe for testing).
+`--pair` opens a pairing window at start; `--dry-run` prints inputs (with a millisecond timestamp) instead of sending them, safe for testing. If another Ctrlio already uses the port it says so and exits; `--replace` closes that one and takes over. The window app does the same with a banner and a **Close it and start here** button.
 
-Pairings and settings live in `%APPDATA%\GamepadLink` (the folder name is kept from the first version so existing pairings keep working).
+Pairings and settings live in `%APPDATA%\Ctrlio`. A folder `%APPDATA%\GamepadLink` from an earlier version is kept in use, so existing pairings keep working.
 
 ---
 
@@ -128,12 +129,13 @@ Pairings and settings live in `%APPDATA%\GamepadLink` (the folder name is kept f
 - **Controllers**: tiles for the built-in layouts and your own: **Mouse, Xbox, Keyboard, Slides, Racing** and any layout you made (for example a copy named "PES").
 - **Bottom dock**: *Controllers*, the big round **connect button** in the middle, and *Menu*. The connect button searches for your PC and opens the last controller. It is the same round button inside the game screen.
 - **Edit layouts** card.
+- **Wired** card: shows **USB cable connected** when USB tethering is on, or **USB tethering is off** with an **Open** button that jumps to the phone's tethering settings.
 
 ### Playing
 - Landscape, full screen, screen kept awake, vibration ticks on press (switchable).
 - Top icons: **keyboard** (Type on PC, on non-gamepad layouts), **gear** (in-game menu), and the **connect icon** with the live round-trip time (green = linked, amber = connecting, red = offline). **Tapping the connect icon while linked disconnects; tap again to reconnect.**
 - **Player badge** at the bottom: "Player 1" plus a ring with one segment per phone slot, lit in each player's colour, so you can see who is playing (8 player colours). Phones 5+ show "keys only".
-- **In-game menu** (gear): switch controller, Resume, **Type on PC**, **Edit this layout**, **Disconnect**.
+- **In-game menu** (gear): **PC sound on this phone** (switch, volume, and the measured delay), switch controller, Resume, **Type on PC**, **Edit this layout**, **Disconnect**.
 - **Low-latency mode**: while a controller is open the app holds a Wi-Fi low-latency lock and asks for the screen's highest refresh rate. It is released the moment you leave.
 
 ### Menu
@@ -249,6 +251,8 @@ The link contains the whole layout, compressed, so nothing is uploaded anywhere.
 - **Low latency**: see section 4; the app holds the Wi-Fi lock and a high refresh rate only while a controller is open.
 - **Reconnect by itself**: paired phones reconnect with no code, and the phone remembers the last controller.
 - **Auto-discovery**: **Find my PC** broadcasts on your network and also tries addresses directly.
+- **Wired connection (USB tethering)**: plug the phone into the PC with a data cable and turn on **USB tethering** on the phone (the **Wired** card has a shortcut). Windows adds the network adapter by itself and nothing needs installing. The round connect button tries the cable first, and the status line says "· USB". The same pairing works over Wi-Fi and the cable. Round-trip time is about 1 ms. Note that with tethering on, Windows may also send its internet traffic through the phone's mobile data.
+- **PC sound on the phone**: in the in-game menu switch on **PC sound on this phone** to hear what the PC is playing through the phone's speaker or headphones. The PC keeps playing as usual. The PC captures its output with Windows' own loopback (no driver), sends it **uncompressed** (48 kHz stereo, 16-bit, so no quality loss, about 1.5 Mbit/s per phone, in 5 ms pieces, encrypted like everything else), and the phone plays it with a small buffer of about 10 ms that never grows: if the Wi-Fi stalls, old audio is dropped instead of piling up. The PC owner controls it: the master switch and each phone's **Sound** checkbox in the PC app. Bluetooth headphones add 100-200 ms that Ctrlio cannot remove; wired or USB-C headphones or the phone speaker are the fast way.
 
 ---
 
@@ -256,10 +260,10 @@ The link contains the whole layout, compressed, so nothing is uploaded anywhere.
 
 - **Pairing**: a one-time 6-digit code (valid 2 minutes, burned after 5 wrong tries) plus the PC's public key in the QR code. Typing the code instead of scanning shows a fingerprint to compare.
 - **Encryption**: X25519 key exchange, HKDF key derivation, **ChaCha20-Poly1305** on every packet, with a replay window and a per-address rate limit. A phone that is not paired cannot send inputs.
-- **Typing is off by default** and is a per-phone switch on the PC.
+- **Typing is off by default** and is a per-phone switch on the PC. **PC sound** is sent only to phones that ask for it and are allowed by the PC, over the same encrypted channel.
 - **No data collection**: no accounts, ads, analytics, advertising ID, location, contacts, storage or microphone permission (voice typing uses Android's own recogniser). The app does not read your phone model; the default name is "My phone".
 - **Permissions used**: network, Wi-Fi state (to find the PC), vibrate, wake lock (for the Wi-Fi low-latency lock), and camera only inside the QR scanner.
-- **Stored on the phone**: your pairing keys and layouts. **Stored on the PC**: its key, the trusted list and settings, in `%APPDATA%\GamepadLink`. These are plain files, fine for a home PC; do not share that folder.
+- **Stored on the phone**: your pairing keys and layouts. **Stored on the PC**: its key, the trusted list and settings, in `%APPDATA%\Ctrlio`. These are plain files, fine for a home PC; do not share that folder.
 - **Imported layouts are data, never code.**
 
 ---
@@ -270,7 +274,10 @@ The link contains the whole layout, compressed, so nothing is uploaded anywhere.
 |---|---|
 | Phone cannot find the PC | Same Wi-Fi? Some routers isolate "guest" devices or block broadcasts: use **By address** or **Pair by QR**. Allow Ctrlio through the Windows Firewall (the Pair page has a one-line command). |
 | Wrong address in the QR | On **Pair a phone** choose the right adapter in *Server address* (VPN and virtual adapters can be picked by mistake). |
-| "Could not listen on UDP port" | Another copy of Ctrlio is already running, or another program uses the port. Close it, or change the port in Settings. |
+| "Could not listen on UDP port" | Another program uses the port. Ctrlio now names it. If it is another Ctrlio, the app offers **Close it and start here** (or use `--replace` on the console server). Otherwise close that program or change the port in Settings. |
+| No sound on the phone | Switch on **PC sound on this phone** in the in-game menu, and check on the PC that **Send PC sound to phones** and that phone's **Sound** box are ticked. Something must be playing on the PC's default output. |
+| Sound is delayed or crackles | Use 5 GHz Wi-Fi or USB tethering. Bluetooth headphones add 100-200 ms; use wired headphones or the phone speaker. |
+| No USB link | Use a data cable (not charge-only), turn on **USB tethering** on the phone, and wait a few seconds for Windows to add the adapter. |
 | Yellow "ViGEmBus not available" | Install the ViGEmBus driver and restart Ctrlio; keyboard and mouse work meanwhile. |
 | "Hotkey unavailable" | Another program owns Ctrl+Alt+F12. Ctrlio tries other combinations by itself; you can pick one in Settings. The red button always works. |
 | Keys not reaching a game | Run the game normally; if it runs as administrator, run Ctrlio as administrator too. |
@@ -314,17 +321,17 @@ Gamepad/
 ├─ branding/            icon artwork
 ├─ Ctrlio-Release/      ready-to-use ctrlio.apk, ctrlio-gui.exe, ctrlio-server.exe
 ├─ server/              Rust: protocol, crypto, input output, egui app, tests
-│   ├─ src/             server.rs (core), win.rs (SendInput, ViGEm, highlight), gui/ (app + tester)
+│   ├─ src/             server.rs (core), win.rs (SendInput, ViGEm, highlight), audio.rs (PC audio capture), procs.rs (who holds the port), gui/ (app + tester)
 │   └─ tests/           simulation tests (packet loss, replay, panic, 4 players, highlight) and a UDP end-to-end test
 └─ android/             Kotlin app
     └─ app/src/main/java/com/gamepadlink/
         ├─ engine/      touch to inputs (pure Kotlin, unit-tested), tilt, gyro
         ├─ layout/      layout model, presets, sharing, macros
-        ├─ net/         connection, discovery, Wi-Fi low-latency
+        ├─ net/         connection, discovery (Wi-Fi and USB), audio player, Wi-Fi low-latency
         ├─ protocol/    crypto and wire format
         └─ ui/          screens, painter for every control, editor, menu
 ```
-(The internal Android package and the PC data folder keep the old working name `gamepadlink`/`GamepadLink` so existing installs and pairings survive.)
+(The internal Android package keeps the old working name `gamepadlink` so existing installs survive; an older PC data folder `GamepadLink` is still used if it exists.)
 
 ---
 
@@ -336,10 +343,13 @@ Gamepad/
 - Windows only for the PC app. Android only for the phone app.
 - Game **vibration is not sent to the phone** (the server can, but it is not wired up; the phone's own tap feedback works).
 - The app is not code-signed, so Windows SmartScreen warns on first run.
+- **PC sound** is uncompressed only (no Opus fallback yet), and the PC cannot be muted while the phone plays ("controllers only" is not built). The delay is shown in the app but has not been measured against real games.
 
 **Verified** by automated tests: the protocol and encryption, pairing, replay and loss handling (including 30 % packet loss), the stuck-key protection, the touch engine, layout parsing and sharing (including hostile links), macros, gyro and tilt maths, the racing and slides layouts, and the highlight toggle. The PC screens were checked on screenshots and the phone screens on a real phone.
 
-**Not yet verified on real hardware or in real games:** steering direction in an actual racing game, gyro aiming feel, scanning the QR with the camera, tapping a `ctrlio://` link, and running real games through the ViGEm driver.
+**Verified on a real phone and PC:** the cable (USB tethering) connection and quick connect.
+
+**Not yet verified on real hardware or in real games:** PC sound quality and delay over a long session, steering direction in an actual racing game, gyro aiming feel, scanning the QR with the camera, tapping a `ctrlio://` link, and running real games through the ViGEm driver.
 
 ---
 

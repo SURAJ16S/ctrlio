@@ -11,6 +11,10 @@ pub fn run(server: Arc<Mutex<Server>>, stop: Arc<AtomicBool>) -> std::io::Result
     let port = server.lock().unwrap().cfg.port;
     let sock = UdpSocket::bind(("0.0.0.0", port))?;
     sock.set_read_timeout(Some(Duration::from_millis(10)))?;
+    #[cfg(windows)]
+    if let Ok(tx) = sock.try_clone() {
+        crate::audio::spawn(server.clone(), tx, stop.clone());
+    }
     let mut buf = [0u8; 2048]; // larger than MAX_DATAGRAM so oversize packets are detected, not truncated
     while !stop.load(Ordering::Relaxed) {
         match sock.recv_from(&mut buf) {
